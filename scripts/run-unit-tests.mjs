@@ -90,9 +90,29 @@ function runTests(args) {
   return result.status ?? 1;
 }
 
+function runParallelTests(files) {
+  // Windows limits the length of a process command line. This repository has
+  // enough test files to exceed it when all paths are passed in one spawnSync.
+  const maxArgumentLength = process.platform === 'win32' ? 12_000 : Number.POSITIVE_INFINITY;
+  const baseLength = UNIT_TEST_NODE_FLAGS.reduce((total, flag) => total + flag.length + 1, 0) + '--test'.length + 1;
+  let batch = [];
+  let length = baseLength;
+  for (const file of files) {
+    if (batch.length && length + file.length + 1 > maxArgumentLength) {
+      const status = runTests(['--test', ...batch]);
+      if (status !== 0) return status;
+      batch = [];
+      length = baseLength;
+    }
+    batch.push(file);
+    length += file.length + 1;
+  }
+  return batch.length ? runTests(['--test', ...batch]) : 0;
+}
+
 export function runUnitTests() {
   const plan = buildUnitTestPlan(discoverUnitTestFiles());
-  const parallelStatus = runTests(['--test', ...plan.parallel]);
+  const parallelStatus = runParallelTests(plan.parallel);
   if (parallelStatus !== 0) return parallelStatus;
 
   // The GC-bracketed budgets are calibrated on every supported Node major.

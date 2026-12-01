@@ -215,6 +215,8 @@ const CAMERA_FROM_CALLER = new Set([
 
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
 
+const repoPath = (value) => path.normalize(value).split(path.sep).join('/');
+
 /** The browser module an export resolves to, or null for Node-only ones. */
 function browserTarget(declaration) {
   if (typeof declaration === 'string') return declaration;
@@ -226,7 +228,11 @@ function browserTarget(declaration) {
   return null;
 }
 
+const specifierCache = new Map();
+
 function specifiersOf(file) {
+  const cached = specifierCache.get(file);
+  if (cached) return cached;
   let code = readFileSync(path.join(root, file), 'utf8');
   if (file.endsWith('.vue')) {
     const { descriptor } = parseSfc(code, { filename: file });
@@ -261,6 +267,7 @@ function specifiersOf(file) {
       if (key !== 'loc' && key !== 'start' && key !== 'end') walk(node[key]);
   };
   walk(parsers.babel.parse(code));
+  specifierCache.set(file, found);
   return found;
 }
 
@@ -273,7 +280,7 @@ function resolve(from, specifier) {
   for (const suffix of candidates) {
     const full = path.join(root, base + suffix);
     if (existsSync(full) && statSync(full).isFile())
-      return path.normalize(base + suffix);
+      return repoPath(base + suffix);
   }
   // A subgraph dropped here would hide a missing factory.
   throw new Error(`${from}: cannot resolve ${specifier}`);
@@ -283,7 +290,12 @@ function resolve(from, specifier) {
  * The modules `entry` reaches. With `eager`, only through static imports:
  * what has loaded once the entry has, before any lazy import resolves.
  */
+const reachableCache = new Map();
+
 function reachable(entry, { eager = false } = {}) {
+  const cacheKey = `${eager ? 'eager' : 'all'}:${entry}`;
+  const cached = reachableCache.get(cacheKey);
+  if (cached) return cached;
   const seen = new Set([entry]);
   const queue = [entry];
   while (queue.length) {
@@ -299,6 +311,7 @@ function reachable(entry, { eager = false } = {}) {
       }
     }
   }
+  reachableCache.set(cacheKey, seen);
   return seen;
 }
 
@@ -314,7 +327,7 @@ test('every public entry that reaches the renderer bridge loads the unbound came
   for (const [key, declaration] of Object.entries(pkg.exports)) {
     const target = browserTarget(declaration);
     if (typeof target !== 'string' || !target.startsWith('./src/')) continue;
-    const entry = path.normalize(target.slice(2));
+    const entry = repoPath(target.slice(2));
     const graph = reachable(entry);
     // Any path to the bridge counts, lazy or not; only an eager one loads
     // the factory in time for the first `cameraOf`.
@@ -359,7 +372,7 @@ function checkLookupFactory(
   for (const [key, declaration] of Object.entries(pkg.exports)) {
     const target = browserTarget(declaration);
     if (typeof target !== 'string' || !target.startsWith('./src/')) continue;
-    const entry = path.normalize(target.slice(2));
+    const entry = repoPath(target.slice(2));
     if (![...reachable(entry)].some(calls)) continue;
     reaching += 1;
     if (
@@ -450,7 +463,7 @@ test('every public entry that reaches a findDraw caller loads the unbound draw f
   for (const [key, declaration] of Object.entries(pkg.exports)) {
     const target = browserTarget(declaration);
     if (typeof target !== 'string' || !target.startsWith('./src/')) continue;
-    const entry = path.normalize(target.slice(2));
+    const entry = repoPath(target.slice(2));
     if (![...reachable(entry)].some(callsFindDraw)) continue;
     const carrier = INJECTED[key];
     const loads = (file) => reachable(file, { eager: true }).has(DRAW_FACTORY);
