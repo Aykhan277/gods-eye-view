@@ -123,3 +123,7 @@ These are follow-up ideas for this portfolio copy, not commitments from the upst
 ## License and attribution
 
 The repository's existing [MIT License](LICENSE) is preserved. Original upstream notices and third-party attributions remain in the repository; consult [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [DATA_SOURCES.md](DATA_SOURCES.md).
+
+## Portfolio verification (December 2026)
+
+This repository is an upstream-based contribution; see the project history and upstream attribution above. In this audit environment, the complete test suite passed on retry (18,441 passed, 22 skipped); one concurrency assertion failed in the first run and passed in the focused rerun and full retry. Formatting and boundary checks passed, and the production build completed. The build reports large JavaScript and geospatial data chunks.
